@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cloudflare Anycast IP Tools — measuring from Chinese carriers</title>
+<meta name="description" content="Notes and tooling for measuring Cloudflare anycast IP latency and reachability from China Telecom, Unicom and Mobile.">
+<style>
+:root{--bg:#fbfaf7;--fg:#1a1a1a;--mut:#6b6b6b;--line:#e2ded5;--acc:#c2410c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 ui-serif,Georgia,"Songti SC",serif}
+main{max-width:680px;margin:0 auto;padding:72px 24px 96px}
+h1{font-size:30px;line-height:1.25;margin:0 0 12px;letter-spacing:-.02em}
+.sub{color:var(--mut);font-size:15px;margin:0 0 40px}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);font-weight:600;margin:44px 0 16px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+ul{list-style:none;padding:0;margin:0}
+li{padding:14px 0;border-bottom:1px solid var(--line)}
+li:last-child{border-bottom:0}
+a{color:var(--acc);text-decoration:none}
+a:hover{text-decoration:underline}
+.t{font-weight:600;display:block;margin-bottom:3px}
+.m{color:var(--mut);font-size:14px}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.9em;background:#f0ece4;padding:1px 5px;border-radius:3px}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<h1>Cloudflare Anycast IP Tools</h1>
+<p class="sub">Measuring latency and reachability of Cloudflare's anycast network from China Telecom, Unicom and Mobile — and what actually works when you try.</p>
+
+<h2>Writing</h2>
+<ul>
+<li>
+<a class="t" href="https://dev.to/zhen_yang_5707b1c516dea6c/measuring-cloudflare-anycast-ips-from-three-chinese-carriers-what-actually-works-3ce8">Measuring Cloudflare Anycast IPs from Three Chinese Carriers: What Actually Works</a>
+<span class="m">Dev.to — methodology, failure modes, and the measurement script</span>
+</li>
+<li>
+<a class="t" href="https://zhenyangai.hashnode.dev/running-a-daily-updated-cloudflare-ip-list-the-operational-side">Running a Daily-Updated Cloudflare IP List: The Operational Side</a>
+<span class="m">Hashnode — scheduling, state machine, and publication discipline</span>
+</li>
+</ul>
+
+<h2>What this covers</h2>
+<ul>
+<li><span class="t">Preferred-IP scanning</span><span class="m">TCP handshake timing against candidate anycast endpoints, filtered by carrier ASN</span></li>
+<li><span class="t">Daily refresh</span><span class="m">Keeping a ranked IP list current without hammering the network or tripping rate limits</span></li>
+<li><span class="t">Failure modes</span><span class="m">Why a "fast" IP from one carrier is dead from another, and how to detect it before shipping</span></li>
+</ul>
+
+<footer>
+Source: <a href="https://github.com/zhaohuiqin1011-boop/cloudflare-ip-tools">github.com/zhaohuiqin1011-boop/cloudflare-ip-tools</a>
+</footer>
+</main>
+</body>
+</html>
