@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Running a Daily-Updated Cloudflare IP List: The Operational Side — Cloudflare Anycast IP Tools</title>
+<meta name="description" content="Scheduling, state machine, and publication discipline for keeping a daily-refreshed Cloudflare IP list alive.">
+<meta property="og:title" content="Running a Daily-Updated Cloudflare IP List: The Operational Side">
+<meta property="og:description" content="Scheduling, state machine, and publication discipline for keeping a daily-refreshed Cloudflare IP list alive.">
+<meta property="og:type" content="article">
+<style>
+:root{--bg:#fbfaf7;--fg:#1a1a1a;--mut:#6b6b6b;--line:#e2ded5;--acc:#c2410c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.7 ui-serif,Georgia,"Songti SC",serif}
+main{max-width:680px;margin:0 auto;padding:72px 24px 96px}
+h1{font-size:30px;line-height:1.25;margin:0 0 8px;letter-spacing:-.02em}
+.date{color:var(--mut);font-size:14px;margin:0 0 36px}
+h2{font-size:21px;margin:40px 0 12px;letter-spacing:-.01em}
+h3{font-size:17px;margin:28px 0 8px}
+p{margin:0 0 18px}
+a{color:var(--acc);text-decoration:none}
+a:hover{text-decoration:underline}
+ul,ol{margin:0 0 18px;padding-left:24px}
+li{margin:6px 0}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.88em;background:#f0ece4;padding:1px 5px;border-radius:3px}
+pre{background:#f0ece4;padding:16px 18px;border-radius:6px;overflow-x:auto;margin:0 0 20px;font-size:14px;line-height:1.55}
+pre code{background:none;padding:0}
+blockquote{margin:0 0 18px;padding-left:16px;border-left:3px solid var(--line);color:var(--mut)}
+table{border-collapse:collapse;width:100%;margin:0 0 20px;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left}
+th{font-weight:600}
+hr{border:0;border-top:1px solid var(--line);margin:36px 0}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<article>
+<h1>Running a Daily-Updated Cloudflare IP List: The Operational Side</h1>
+<p class="date">2026-12-13</p>
+<p>I have been running a small service that publishes a refreshed
+Cloudflare edge IP list every day. The measurement part is the
+interesting engineering, but the part that actually decides whether the
+service is useful is operational: what happens at 3am when the refresh
+fails, how you know a bad list went out, and how you keep the thing
+honest.</p>
+<p>This is the unglamorous half.</p>
+<h2 id="the-refresh-is-not-a-cron-job-it-is-a-state-machine">The refresh
+is not a cron job, it is a state machine</h2>
+<p>A naive setup looks like this: cron fires at 03:00, a script
+measures, a script writes a file. That breaks in about six different
+ways within a month.</p>
+<p>What I ended up with is four states and a rule that the published
+list is never touched until the new one is validated:</p>
+<ol type="1">
+<li><strong>collect</strong> — probes run from each vantage point, raw
+results land in a staging file</li>
+<li><strong>validate</strong> — check the staging file against the
+previous day</li>
+<li><strong>promote</strong> — atomically replace the published
+file</li>
+<li><strong>archive</strong> — keep the old one, timestamped</li>
+</ol>
+<p>The important part is step 2. Without validation, a network hiccup at
+the vantage point produces a list where everything is 900ms, and you
+publish garbage that looks authoritative.</p>
+<h2 id="what-validation-actually-checks">What validation actually
+checks</h2>
+<p>Four cheap checks catch almost every bad run:</p>
+<pre class="js"><code>function validate(next, prev) {
+  const problems = [];
+
+  // 1. enough survivors
+  if (next.length &lt; prev.length * 0.5) {
+    problems.push(`only ${next.length} candidates survived, was ${prev.length}`);
+  }
+
+  // 2. latency distribution is sane
+  const med = median(next.map(x =&gt; x.ms));
+  if (med &gt; 400) problems.push(`median ${med}ms is implausible`);
+
+  // 3. not everything identical (the classic measuring-from-inside-Cloudflare bug)
+  const unique = new Set(next.map(x =&gt; Math.round(x.ms)));
+  if (unique.size &lt; 3) problems.push(`all latencies within 3ms — suspicious`);
+
+  // 4. enough diversity in colos
+  const colos = new Set(next.map(x =&gt; x.colo));
+  if (colos.size &lt; 2) problems.push(`single colo ${[...colos][0]}`);
+
+  return problems;
+}</code></pre>
+<p>Check 3 is the one that has saved me. When the probe machine is
+itself behind Cloudflare, every candidate comes back at 1-2ms because
+the probe is talking to the local edge. The numbers look great and are
+completely meaningless. A run where 5,955 addresses all measure 1.9ms is
+not a good run, it is a broken run.</p>
+<p>Check 1 catches the opposite failure: the vantage point went offline
+mid-scan, so you get 40 results instead of 400.</p>
+<h2 id="failure-should-be-loud-and-boring">Failure should be loud and
+boring</h2>
+<p>When validation fails, the right behaviour is to <strong>keep
+yesterday’s list</strong> and mark it stale, not to publish a partial
+one. Users would rather see a list with a timestamp from 26 hours ago
+than a list that is wrong.</p>
+<p>So the publish step writes two things: the list, and a status file
+with the timestamp and a <code>stale</code> flag. If validation failed,
+<code>stale: true</code> and the timestamp does not advance. The page
+renders that flag.</p>
+<p>This also makes monitoring trivial: alert on <code>stale: true</code>
+for more than two consecutive runs, not on “the job failed”, because
+jobs fail for reasons that do not matter.</p>
+<h2 id="the-domain-problem">The domain problem</h2>
+<p>Publishing IPs is easy. Publishing <strong>domains</strong> is where
+it gets interesting, because a domain pointed at Cloudflare is a
+two-edged thing: you get a stable name, but you inherit whatever the
+domain owner does with it.</p>
+<p>A few rules I settled on:</p>
+<ul>
+<li><strong>Never point your users at a domain you do not control
+without saying so.</strong> If it is someone else’s, name them.</li>
+<li><strong>Check the domain still resolves to Cloudflare.</strong>
+Domains get moved, expired, or repointed. A list that silently includes
+a dead domain is worse than a short list.</li>
+<li><strong>Prefer domains with a long track record.</strong> The
+community lists annotate who maintains each entry, and that annotation
+is the most valuable field in the file.</li>
+</ul>
+<h2 id="re-measuring-is-not-optional">Re-measuring is not optional</h2>
+<p>BGP changes. Carrier routing changes. A prefix that was excellent in
+October can be mediocre in December because the operator added a peer or
+lost one.</p>
+<p>Daily is a reasonable cadence for a public list. Hourly is overkill
+for most use cases and makes you look like a scanner. Weekly is too slow
+to catch a routing change.</p>
+<p>Whatever you pick, publish the cadence. “Updated daily at 03:00 UTC”
+is a promise users can plan around. “Updated regularly” is noise.</p>
+<h2 id="what-i-would-tell-someone-starting-this-today">What I would tell
+someone starting this today</h2>
+<ul>
+<li>Measure TCP handshake time, not throughput. Handshake is the
+floor.</li>
+<li>Take medians over at least five samples. One sample is noise.</li>
+<li>Run from the networks that will consume the result, or label the
+output honestly as single-carrier.</li>
+<li>Validate before promoting, and keep yesterday’s list on
+failure.</li>
+<li>Never measure from behind Cloudflare. Assert <code>warp=off</code>
+and log the colo.</li>
+<li>Timestamp everything, and make staleness visible.</li>
+</ul>
+<p>The service I run is at <a
+href="https://cf.tangsengai.com/free">cf.tangsengai.com/free</a> if you
+want to see what the output looks like. The code is less interesting
+than the constraints — most of the work was deciding what <em>not</em>
+to publish.</p>
+
+</article>
+<footer><a href="https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/">← All notes</a></footer>
+</main>
+</body>
+</html>

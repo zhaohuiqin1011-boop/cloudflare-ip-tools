@@ -1,6 +1,13 @@
 [
   {
     "date": "2026-12-13",
+    "title": "Running a Daily-Updated Cloudflare IP List: The Operational Side",
+    "summary": "Scheduling, state machine, and publication discipline for keeping a daily-refreshed Cloudflare IP list alive.",
+    "file": "2026-12-13-running-a-daily-updated-cloudflare-ip-list-the-operational-side.html",
+    "url": "https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/posts/2026-12-13-running-a-daily-updated-cloudflare-ip-list-the-operational-side.html"
+  },
+  {
+    "date": "2026-12-13",
     "title": "Measuring Cloudflare Anycast IPs from Three Chinese Carriers: What Actually Works",
     "summary": "Methodology, failure modes, and the measurement script for ranking Cloudflare anycast IPs across China Telecom, Unicom and Mobile.",
     "file": "2026-12-13-measuring-cloudflare-anycast-ips-from-three-chinese-carriers-what-actu.html",
