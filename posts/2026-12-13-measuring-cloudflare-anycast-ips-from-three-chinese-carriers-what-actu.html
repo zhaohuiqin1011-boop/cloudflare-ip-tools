@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Measuring Cloudflare Anycast IPs from Three Chinese Carriers: What Actually Works — Cloudflare Anycast IP Tools</title>
+<meta name="description" content="Methodology, failure modes, and the measurement script for ranking Cloudflare anycast IPs across China Telecom, Unicom and Mobile.">
+<meta property="og:title" content="Measuring Cloudflare Anycast IPs from Three Chinese Carriers: What Actually Works">
+<meta property="og:description" content="Methodology, failure modes, and the measurement script for ranking Cloudflare anycast IPs across China Telecom, Unicom and Mobile.">
+<meta property="og:type" content="article">
+<style>
+:root{--bg:#fbfaf7;--fg:#1a1a1a;--mut:#6b6b6b;--line:#e2ded5;--acc:#c2410c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.7 ui-serif,Georgia,"Songti SC",serif}
+main{max-width:680px;margin:0 auto;padding:72px 24px 96px}
+h1{font-size:30px;line-height:1.25;margin:0 0 8px;letter-spacing:-.02em}
+.date{color:var(--mut);font-size:14px;margin:0 0 36px}
+h2{font-size:21px;margin:40px 0 12px;letter-spacing:-.01em}
+h3{font-size:17px;margin:28px 0 8px}
+p{margin:0 0 18px}
+a{color:var(--acc);text-decoration:none}
+a:hover{text-decoration:underline}
+ul,ol{margin:0 0 18px;padding-left:24px}
+li{margin:6px 0}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.88em;background:#f0ece4;padding:1px 5px;border-radius:3px}
+pre{background:#f0ece4;padding:16px 18px;border-radius:6px;overflow-x:auto;margin:0 0 20px;font-size:14px;line-height:1.55}
+pre code{background:none;padding:0}
+blockquote{margin:0 0 18px;padding-left:16px;border-left:3px solid var(--line);color:var(--mut)}
+table{border-collapse:collapse;width:100%;margin:0 0 20px;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left}
+th{font-weight:600}
+hr{border:0;border-top:1px solid var(--line);margin:36px 0}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<article>
+<h1>Measuring Cloudflare Anycast IPs from Three Chinese Carriers: What Actually Works</h1>
+<p class="date">2026-12-13</p>
+<p>Every “best Cloudflare IP” list you find online was measured from one
+machine on one network. You copy the list, it works for a week, then
+your latency doubles. This article is about why that happens and how to
+measure properly.</p>
+<h2 id="the-model-what-you-are-actually-optimizing">The model: what you
+are actually optimizing</h2>
+<p>Cloudflare runs an anycast network. The same IP address is announced
+from dozens of locations, and BGP decides which one your packets reach.
+That decision is made per-network, not per-country.</p>
+<p>The practical consequence: the IP that is 20ms from a China Telecom
+line in Shanghai can be 180ms from a China Mobile line in Beijing. They
+are not the same path. A single ranked list is a list for one carrier in
+one city.</p>
+<p>The other thing people get wrong is what to measure. Many guides
+measure download speed through a proxy tunnel. That is measuring the
+proxy, the TLS handshake, the CPU on both ends, and the CDN edge all at
+once. What you want first is the <strong>TCP handshake time to the
+edge</strong>, because that is the floor everything else sits on. If the
+handshake is 300ms, no amount of bandwidth helps.</p>
+<h2 id="step-1-get-a-candidate-pool">Step 1: get a candidate pool</h2>
+<p>Cloudflare publishes its ranges at
+<code>cloudflare.com/ips-v4</code>. That is around 15 prefixes and
+roughly 6,000 addresses. Scanning all of them is wasteful — most are not
+near you.</p>
+<p>A better starting point is the community-maintained lists. These are
+domains people have pointed at Cloudflare and left in place, so you get
+a curated pool of a few hundred candidates instead of thousands:</p>
+<pre><code>https://bestcf.tools12345.com/domain/mini.txt
+https://bestcf.tools12345.com/domain/all.txt</code></pre>
+<p>The format is <code>host:port#note</code>, where the note usually
+names whoever maintains it. Parsing it is a five-line job:</p>
+<pre class="js"><code>const text = await (await fetch(url)).text();
+const entries = text.split(&#39;\n&#39;)
+  .map(l =&gt; l.trim())
+  .filter(l =&gt; l &amp;&amp; !l.startsWith(&#39;#&#39;))
+  .map(l =&gt; {
+    const [hostport, note] = l.split(&#39;#&#39;);
+    const [host, port] = hostport.split(&#39;:&#39;);
+    return { host, port: Number(port) || 443, note: (note || &#39;&#39;).trim() };
+  });</code></pre>
+<p>Deduplicate by host, because the same domain shows up in several
+lists.</p>
+<h2 id="step-2-measure-tcp-handshake-not-throughput">Step 2: measure TCP
+handshake, not throughput</h2>
+<p>Here is the core loop. For each candidate, open a TCP connection,
+measure how long the handshake takes, close it, repeat a few times, take
+the median:</p>
+<pre class="js"><code>import net from &#39;node:net&#39;;
+
+function probe(host, port, timeout = 3000) {
+  return new Promise(resolve =&gt; {
+    const started = process.hrtime.bigint();
+    const sock = new net.Socket();
+    const done = ok =&gt; {
+      sock.destroy();
+      resolve(ok ? Number(process.hrtime.bigint() - started) / 1e6 : null);
+    };
+    sock.setTimeout(timeout);
+    sock.once(&#39;connect&#39;, () =&gt; done(true));
+    sock.once(&#39;timeout&#39;, () =&gt; done(false));
+    sock.once(&#39;error&#39;, () =&gt; done(false));
+    sock.connect(port, host);
+  });
+}
+
+async function median(host, port, rounds = 5) {
+  const samples = [];
+  for (let i = 0; i &lt; rounds; i++) {
+    const ms = await probe(host, port);
+    if (ms !== null) samples.push(ms);
+  }
+  if (!samples.length) return null;
+  samples.sort((a, b) =&gt; a - b);
+  return samples[Math.floor(samples.length / 2)];
+}</code></pre>
+<p>Five rounds with a median instead of a single sample. One sample is
+noise — a single dropped SYN or a background download will make a good
+IP look terrible.</p>
+<p>Run candidates with bounded concurrency. Fifty at a time is fine;
+more than that and you are measuring your own socket limits rather than
+the network.</p>
+<h2 id="step-3-run-it-from-where-your-users-are">Step 3: run it from
+where your users are</h2>
+<p>This is the part that cannot be shortcut. The measurement has to
+happen from the network that will use the result. If your users are on
+China Telecom, China Unicom and China Mobile, you need one vantage point
+on each.</p>
+<p>The cheap way to get three vantage points is three small VPS
+instances, one per carrier, each running the probe on a cron and POSTing
+its results to a collector. The collector merges the three rankings and
+keeps them separate rather than averaging them, because averaging three
+carriers produces a list that is mediocre on all three.</p>
+<p>If you only have one machine, be honest about what you have: a list
+for that one carrier. Label it that way.</p>
+<h2 id="the-trap-measuring-from-inside-cloudflare">The trap: measuring
+from inside Cloudflare</h2>
+<p>This one costs people days. If your measurement machine is itself
+behind Cloudflare — a WARP tunnel, a Cloudflare Tunnel, a Worker — then
+every candidate IP is one hop away and every single one measures 1-2ms.
+The numbers look beautiful and mean nothing.</p>
+<p>I hit this exactly: a scan of 5,955 addresses returned 1.9ms for
+every single one, all reporting the same colo. The probe was talking to
+the local Cloudflare edge, not traversing the internet.</p>
+<p>Check before you trust a run:</p>
+<pre class="js"><code>const trace = await (await fetch(&#39;https://www.cloudflare.com/cdn-cgi/trace&#39;)).text();
+const warp = /warp=(\w+)/.exec(trace)?.[1];
+if (warp === &#39;on&#39;) throw new Error(&#39;measuring from inside Cloudflare — results are meaningless&#39;);</code></pre>
+<p>Also log the <code>colo=</code> field. If every candidate resolves to
+the same colo, you are not measuring path diversity.</p>
+<h2 id="step-4-publish-the-result-with-a-timestamp">Step 4: publish the
+result with a timestamp</h2>
+<p>An IP list without a timestamp is worse than no list, because people
+assume it is current. Publish the measurement time, the vantage point,
+and the sample count. Then re-measure on a schedule — daily is
+reasonable, since BGP changes and carrier routing shift more often than
+people expect.</p>
+<p>The full working version of this, with the three-carrier split and a
+daily refresh, is what I ended up running at <a
+href="https://cf.tangsengai.com/free">cf.tangsengai.com/free</a>. The
+interesting part is not the code, it is the discipline: measure from the
+right place, take medians, timestamp everything, and never average
+across carriers.</p>
+<h2 id="summary">Summary</h2>
+<ul>
+<li>Anycast means the best IP is per-carrier, not per-country. One list
+cannot serve three networks.</li>
+<li>Measure TCP handshake time first. Throughput comes later and is
+dominated by other factors.</li>
+<li>Take a median of several samples. Single samples are noise.</li>
+<li>Measure from the network that will use the result, or label your
+list honestly.</li>
+<li>Never measure from behind Cloudflare. Check <code>warp=off</code>
+and log the colo.</li>
+<li>Always timestamp the output.</li>
+</ul>
+
+</article>
+<footer><a href="https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/">← All notes</a></footer>
+</main>
+</body>
+</html>
