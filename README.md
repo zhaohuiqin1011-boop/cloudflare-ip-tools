@@ -9,6 +9,8 @@
 
 **👉 直达入口：[cf.tangsengai.com/free](https://cf.tangsengai.com/free)**
 
+> 这份清单每天 03:00 自动重测并更新。如果它对你有用，点一下右上角的 **Star** 让更多人搜到它。
+
 ---
 
 ## 这个仓库是什么
@@ -175,3 +177,8 @@ A daily-updated list of free **Cloudflare preferred domains / optimized IPs** fo
 ## License
 
 MIT
+
+---
+
+如果这份清单对你有用，欢迎点右上角 **Star** ⭐ 支持一下。
+
