@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>A Daily-Refresh Domain List with GitHub Pages: Build Pipeline and Cache Pitfalls — Cloudflare Anycast IP Tools</title>
+<meta name="description" content="A 68-second Pages build, ten-minute caches, and a date-only manifest: what actually breaks in a daily-refresh publishing pipeline.">
+<meta property="og:title" content="A Daily-Refresh Domain List with GitHub Pages: Build Pipeline and Cache Pitfalls">
+<meta property="og:description" content="A 68-second Pages build, ten-minute caches, and a date-only manifest: what actually breaks in a daily-refresh publishing pipeline.">
+<meta property="og:type" content="article">
+<style>
+:root{--bg:#fbfaf7;--fg:#1a1a1a;--mut:#6b6b6b;--line:#e2ded5;--acc:#c2410c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.7 ui-serif,Georgia,"Songti SC",serif}
+main{max-width:680px;margin:0 auto;padding:72px 24px 96px}
+h1{font-size:30px;line-height:1.25;margin:0 0 8px;letter-spacing:-.02em}
+.date{color:var(--mut);font-size:14px;margin:0 0 36px}
+h2{font-size:21px;margin:40px 0 12px;letter-spacing:-.01em}
+h3{font-size:17px;margin:28px 0 8px}
+p{margin:0 0 18px}
+a{color:var(--acc);text-decoration:none}
+a:hover{text-decoration:underline}
+ul,ol{margin:0 0 18px;padding-left:24px}
+li{margin:6px 0}
+code{font-family:ui-monospace,Menlo,monospace;font-size:.88em;background:#f0ece4;padding:1px 5px;border-radius:3px}
+pre{background:#f0ece4;padding:16px 18px;border-radius:6px;overflow-x:auto;margin:0 0 20px;font-size:14px;line-height:1.55}
+pre code{background:none;padding:0}
+blockquote{margin:0 0 18px;padding-left:16px;border-left:3px solid var(--line);color:var(--mut)}
+table{border-collapse:collapse;width:100%;margin:0 0 20px;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left}
+th{font-weight:600}
+hr{border:0;border-top:1px solid var(--line);margin:36px 0}
+footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:var(--mut);font-size:13px}
+</style>
+</head>
+<body>
+<main>
+<article>
+<h1>A Daily-Refresh Domain List with GitHub Pages: Build Pipeline and Cache Pitfalls</h1>
+<p class="date">2026-12-21</p>
+<p>The rotating list at <a
+href="https://cf.tangsengai.com/free">cf.tangsengai.com/free</a> changes
+every day at 03:00 China Standard Time. It carries three entries: an
+official Cloudflare preferred route, an Aliyun Hong Kong reverse proxy,
+and a Bandwagon Host Los Angeles reverse proxy. The entries are usable
+from 12:00 to 22:00 CST, and the complete domains are shown to logged-in
+users to slow bulk scraping. GitHub Pages is the public record around
+that list: the README explains the schedule, the posts collect
+measurement notes, and <code>posts.json</code> gives the site a
+machine-readable index.</p>
+<p>That split matters: a static page is a good archive, but a poor place
+to pretend a DNS answer changes in real time. Treating both as one
+system exposes two kinds of failure: build-state confusion and
+cache-state confusion.</p>
+<h2 id="what-the-publish-path-actually-does">What the publish path
+actually does</h2>
+<p>The site is built from <a
+href="https://github.com/zhaohuiqin1011-boop/cloudflare-ip-tools">the
+cloudflare-ip-tools repository</a>. A small script converts a Markdown
+article with Pandoc, writes
+<code>posts/&lt;date&gt;-&lt;slug&gt;.html</code>, adds an entry to
+<code>posts.json</code>, regenerates <code>index.html</code>, then
+commits and pushes. The command looks like this:</p>
+<pre class="bash"><code>node pub-pages.mjs articles/YYYYMMDD-pages.md &quot;One-sentence summary&quot;</code></pre>
+<p>The script’s success test is stricter than a successful
+<code>git push</code>. It asks the GitHub Pages API for the deployment
+status, requests the new article URL, and waits until both conditions
+are true: <code>status=built</code> and HTTP 200. The polling window is
+twenty attempts spaced eight seconds apart, or 160 seconds. A short
+assumption of “about 45 seconds” is not enough evidence to declare a
+failure. I checked the latest Pages build through the API: it was
+created at <code>2026-12-17T10:33:16Z</code>, finished at
+<code>2026-12-17T10:34:24Z</code>, and recorded
+<code>duration: 68467</code>. That is 68.5 seconds. A 404 during the
+first minute can simply mean the deployment has not finished.</p>
+<p>The API also reported <code>build_type: legacy</code>, source branch
+<code>main</code>, path <code>/</code>, and HTTPS enforced. A green
+build only applies to that configuration; if the site moves to a custom
+domain or another build source, a bare status check can give false
+comfort.</p>
+<h2 id="deployment-time-is-not-article-time">Deployment time is not
+article time</h2>
+<p>The article pages expose a <code>Last-Modified</code> header, but it
+belongs to the deployment, not to the individual post. The two existing
+articles were pushed on 2026-12-13 at <code>10:10:18Z</code> and
+<code>10:11:13Z</code>. A later README change was committed on
+2026-12-17 at <code>10:33:15Z</code>, and the served pages then reported
+<code>last-modified: Thu, 17 Dec 2026 10:33:49 GMT</code>. Updating one
+README line moved the freshness header for the whole site. Any monitor
+that treats <code>Last-Modified</code> as publication time will report
+old articles as newly refreshed.</p>
+<p>The local health check has the opposite problem.
+<code>posts.json</code> stores only a calendar date, such as
+<code>"2026-12-13"</code>. <code>pipeline-health.mjs</code> turns that
+into <code>2026-12-13T12:00:00Z</code> by appending noon UTC, then
+compares it with a seven-day cadence and a 1.6 multiplier. Its snapshot
+at <code>2026-12-20T14:00:16Z</code> therefore listed the Pages feed as
+<code>last: 2026-12-13T12:00:00.000Z</code>, <code>daysAgo: 7.08</code>,
+and <code>status: due</code>; the overdue limit was 11.2 days. A
+date-only field discards up to a day of information and invents noon as
+the publication moment. Store full ISO timestamps in the manifest and
+keep the site’s display date separate.</p>
+<h2 id="measure-the-cache-dont-guess-it">Measure the cache, don’t guess
+it</h2>
+<p>I inspected the index and article responses with
+<code>curl -sSI</code>. GitHub Pages returned
+<code>cache-control: max-age=600</code>, an <code>ETag</code>, an
+<code>Expires</code> value ten minutes ahead, and Fastly/Varnish headers
+such as <code>x-cache</code> and <code>age</code>. A ten-minute cache
+suits a static article, but it changes what “published” means at the
+edge.</p>
+<p>A conditional request showed the normal steady state. I fetched
+<code>posts.json</code>, copied its <code>etag</code> value
+(<code>"6b23ba8d-416"</code>), and repeated the request with
+<code>If-None-Match</code>. The response was HTTP 304 with
+<code>x-cache: HIT</code>, <code>x-cache-hits: 1</code>, and
+<code>age: 23</code>. The edge reused the body, but the client still
+paid a round trip. After a deployment, another edge may remain inside
+its ten-minute cache window. A 200 from the publisher proves the file
+exists, not that every edge serves the newest manifest.</p>
+<p>The live list has a different cache policy. A GET of
+<code>https://cf.tangsengai.com/free</code> returned HTTP 200, 11,526
+bytes, <code>cache-control: public, max-age=60</code>, and
+<code>cf-cache-status: DYNAMIC</code>. It had no ETag in the response I
+observed. A HEAD request returned HTTP 405 with <code>allow: GET</code>
+and a 31-byte JSON body, while GET succeeded. A HEAD-based probe would
+report the list as broken while GET returns 200; without an ETag, a
+conditional request has nothing to validate. Match the method and cache
+policy to the endpoint.</p>
+<h2 id="four-small-pipeline-traps">Four small pipeline traps</h2>
+<p>The generated filename uses a seventy-character slug. The first Pages
+post was titled “Measuring Cloudflare Anycast IPs from Three Chinese
+Carriers: What Actually Works”, but its filename ends in
+<code>what-actu.html</code> because the slug was cut at the limit. Never
+reconstruct a published URL from the title; read the URL back from
+<code>posts.json</code> or the publisher’s <code>LIVE</code> line.</p>
+<p>The manifest update is only an append-if-absent check. If a file with
+the same generated name already exists, the HTML file is overwritten but
+the manifest entry is not rewritten. Editing a summary while keeping the
+title can therefore leave <code>posts.json</code> describing the old
+version even though the article page changed. Use a stable post
+identifier, replace the existing manifest entry by that identifier, and
+assert that the title, summary, URL, and timestamp all match the
+generated page.</p>
+<p>The build trigger is also easy to misread. When the latest deployment
+in my check was a README edit, the API still reported a successful Pages
+build, but no new post existed. The health check should read the public
+manifest rather than assume every deployment is a publication.
+Conversely, a manifest update without a matching article file should
+fail the check. Both directions are needed.</p>
+<p>Finally, treat a status value as a state, not a verdict.
+<code>building</code> is not failure, and a 404 during a build is not
+proof the push was lost. Before retrying, inspect
+<code>git status</code>, the public manifest, and the build timestamps;
+a blind rerun can add a useless commit without addressing the
+failure.</p>
+<h2 id="the-checks-i-keep">The checks I keep</h2>
+<pre class="bash"><code>curl -sSI https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/posts.json | \
+  grep -Ei &#39;^(HTTP/|cache-control:|expires:|etag:|age:|x-cache:)&#39;
+
+curl -sS -o /dev/null -w &#39;%{http_code}\n&#39; \
+  -H &#39;If-None-Match: &quot;6b23ba8d-416&quot;&#39; \
+  https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/posts.json
+
+curl -sS -H &quot;Authorization: Bearer $GH_TOKEN&quot; \
+  https://api.github.com/repos/zhaohuiqin1011-boop/cloudflare-ip-tools/pages/builds/latest
+
+curl -sS -o /dev/null -w &#39;%{http_code} %{size_download}\n&#39; \
+  https://cf.tangsengai.com/free</code></pre>
+<p>The list and its Pages record have different jobs: the list needs a
+short cache, login gating, and an explicit operating window; Pages needs
+an honest archive, real timestamps, and a manifest that reflects the
+files deployed. Keeping those contracts separate makes a small
+daily-refresh service easier to debug at 03:00.</p>
+
+</article>
+<footer><a href="https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/">← All notes</a></footer>
+</main>
+</body>
+</html>

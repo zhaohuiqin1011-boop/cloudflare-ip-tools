@@ -1,5 +1,12 @@
 [
   {
+    "date": "2026-12-21",
+    "title": "A Daily-Refresh Domain List with GitHub Pages: Build Pipeline and Cache Pitfalls",
+    "summary": "A 68-second Pages build, ten-minute caches, and a date-only manifest: what actually breaks in a daily-refresh publishing pipeline.",
+    "file": "2026-12-21-a-daily-refresh-domain-list-with-github-pages-build-pipeline-and-cache.html",
+    "url": "https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/posts/2026-12-21-a-daily-refresh-domain-list-with-github-pages-build-pipeline-and-cache.html"
+  },
+  {
     "date": "2026-12-13",
     "title": "Running a Daily-Updated Cloudflare IP List: The Operational Side",
     "summary": "Scheduling, state machine, and publication discipline for keeping a daily-refreshed Cloudflare IP list alive.",
