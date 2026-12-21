@@ -1,4 +1,4 @@
-# Cloudflare 优选域名 · 优选 IP 每日更新（免费入口）
+# Cloudflare 优选IP · CF 优选域名 · 优选 IP 每日更新（免费入口）
 
 > 每天 03:00（北京时间）自动更换的三个**免费优选域名**入口：CF 官方优选、阿里云香港反代、搬瓦工美西反代。
 > 可用时段 12:00–22:00，登录后可见当天完整域名。
@@ -8,6 +8,8 @@
 [![license](https://img.shields.io/badge/license-MIT-8b93a7)](LICENSE)
 
 **👉 直达入口：[cf.tangsengai.com/free](https://cf.tangsengai.com/free)**
+
+**关键词**：Cloudflare 优选IP · CF 优选IP · CF 优选域名 · Cloudflare 优选域名 · Cloudflare IP 优选 · 免费优选域名 · 三网优选IP · 优选域名每日更新
 
 > 这份清单每天 03:00 自动重测并更新。如果它对你有用，点一下右上角的 **Star** 让更多人搜到它。
 
