@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/sitemap.xml

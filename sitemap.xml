@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>
+  <url><loc>https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/posts/2026-12-21-a-daily-refresh-domain-list-with-github-pages-build-pipeline-and-cache.html</loc><lastmod>2026-12-21</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/posts/2026-12-13-running-a-daily-updated-cloudflare-ip-list-the-operational-side.html</loc><lastmod>2026-12-13</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+  <url><loc>https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/posts/2026-12-13-measuring-cloudflare-anycast-ips-from-three-chinese-carriers-what-actu.html</loc><lastmod>2026-12-13</lastmod><changefreq>weekly</changefreq><priority>0.8</priority></url>
+</urlset>
