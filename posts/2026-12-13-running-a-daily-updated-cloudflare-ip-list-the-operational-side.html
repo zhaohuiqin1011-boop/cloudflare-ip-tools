@@ -1,21 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Running a Daily-Updated Cloudflare IP List: The Operational Side — Cloudflare Anycast IP Tools</title>
-<meta name="description" content="Scheduling, state machine, and publication discipline for keeping a daily-refreshed Cloudflare IP list alive.">
-<meta property="og:title" content="Running a Daily-Updated Cloudflare IP List: The Operational Side">
-<meta property="og:description" content="Scheduling, state machine, and publication discipline for keeping a daily-refreshed Cloudflare IP list alive.">
+<title>每天更新一份 Cloudflare IP 列表：运维这一面 — Cloudflare Anycast 笔记</title>
+<meta name="description" content="每天刷新一份 Cloudflare IP 列表背后的状态机、校验规则与发布纪律。">
+<meta property="og:title" content="每天更新一份 Cloudflare IP 列表：运维这一面">
+<meta property="og:description" content="每天刷新一份 Cloudflare IP 列表背后的状态机、校验规则与发布纪律。">
 <meta property="og:type" content="article">
 <style>
 :root{--bg:#fbfaf7;--fg:#1a1a1a;--mut:#6b6b6b;--line:#e2ded5;--acc:#c2410c}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.7 ui-serif,Georgia,"Songti SC",serif}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.8 ui-serif, Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif}
 main{max-width:680px;margin:0 auto;padding:72px 24px 96px}
-h1{font-size:30px;line-height:1.25;margin:0 0 8px;letter-spacing:-.02em}
+h1{font-size:30px;line-height:1.3;margin:0 0 8px;letter-spacing:-.01em}
 .date{color:var(--mut);font-size:14px;margin:0 0 36px}
-h2{font-size:21px;margin:40px 0 12px;letter-spacing:-.01em}
+h2{font-size:21px;margin:40px 0 12px}
 h3{font-size:17px;margin:28px 0 8px}
 p{margin:0 0 18px}
 a{color:var(--acc);text-decoration:none}
@@ -36,126 +36,98 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
 <body>
 <main>
 <article>
-<h1>Running a Daily-Updated Cloudflare IP List: The Operational Side</h1>
+<h1>每天更新一份 Cloudflare IP 列表：运维这一面</h1>
 <p class="date">2026-12-13</p>
-<p>I have been running a small service that publishes a refreshed
-Cloudflare edge IP list every day. The measurement part is the
-interesting engineering, but the part that actually decides whether the
-service is useful is operational: what happens at 3am when the refresh
-fails, how you know a bad list went out, and how you keep the thing
-honest.</p>
-<p>This is the unglamorous half.</p>
-<h2 id="the-refresh-is-not-a-cron-job-it-is-a-state-machine">The refresh
-is not a cron job, it is a state machine</h2>
-<p>A naive setup looks like this: cron fires at 03:00, a script
-measures, a script writes a file. That breaks in about six different
-ways within a month.</p>
-<p>What I ended up with is four states and a rule that the published
-list is never touched until the new one is validated:</p>
+<p>我一直在跑一个小服务，每天发布一份刷新过的 Cloudflare 边缘 IP
+列表。测量那部分是有意思的工程，但真正决定这个服务有没有用的，是运维这一面：凌晨三点刷新失败会发生什么，怎么知道发出去了一个坏列表，以及怎么让整个东西保持诚实。</p>
+<p>这是不体面的那一半。</p>
+<h2 id="刷新不是一条-cron是一个状态机">刷新不是一条
+cron，是一个状态机</h2>
+<p>天真的做法是这样的：cron 在 03:00
+触发，一个脚本测量，一个脚本写文件。一个月之内，它大概会以六种不同的方式坏掉。</p>
+<p>我最后落地的是四个状态，外加一条规则：在新列表通过校验之前，线上那份绝不动：</p>
 <ol type="1">
-<li><strong>collect</strong> — probes run from each vantage point, raw
-results land in a staging file</li>
-<li><strong>validate</strong> — check the staging file against the
-previous day</li>
-<li><strong>promote</strong> — atomically replace the published
-file</li>
-<li><strong>archive</strong> — keep the old one, timestamped</li>
+<li><strong>collect</strong> ——
+各个观测点跑探针，原始结果落到暂存文件</li>
+<li><strong>validate</strong> —— 拿暂存文件跟昨天比</li>
+<li><strong>promote</strong> —— 原子地替换线上文件</li>
+<li><strong>archive</strong> —— 旧的那份带时间戳留档</li>
 </ol>
-<p>The important part is step 2. Without validation, a network hiccup at
-the vantage point produces a list where everything is 900ms, and you
-publish garbage that looks authoritative.</p>
-<h2 id="what-validation-actually-checks">What validation actually
-checks</h2>
-<p>Four cheap checks catch almost every bad run:</p>
+<p>关键是第二步。没有校验，观测点网络抖一下，就会产出一份所有节点都是
+900ms 的列表，而你把它发布出去了，看起来还很权威。</p>
+<h2 id="校验到底查什么">校验到底查什么</h2>
+<p>四个便宜的检查，几乎能抓住所有坏掉的运行：</p>
 <pre class="js"><code>function validate(next, prev) {
   const problems = [];
 
-  // 1. enough survivors
+  // 1. 幸存者够不够
   if (next.length &lt; prev.length * 0.5) {
-    problems.push(`only ${next.length} candidates survived, was ${prev.length}`);
+    problems.push(`只剩 ${next.length} 个候选，昨天是 ${prev.length}`);
   }
 
-  // 2. latency distribution is sane
+  // 2. 延迟分布是否正常
   const med = median(next.map(x =&gt; x.ms));
-  if (med &gt; 400) problems.push(`median ${med}ms is implausible`);
+  if (med &gt; 400) problems.push(`中位数 ${med}ms，不合理`);
 
-  // 3. not everything identical (the classic measuring-from-inside-Cloudflare bug)
+  // 3. 不能全都一样（经典的“在 Cloudflare 内部测量”bug）
   const unique = new Set(next.map(x =&gt; Math.round(x.ms)));
-  if (unique.size &lt; 3) problems.push(`all latencies within 3ms — suspicious`);
+  if (unique.size &lt; 3) problems.push(`所有延迟都在 3ms 以内——可疑`);
 
-  // 4. enough diversity in colos
+  // 4. colo 要有足够的多样性
   const colos = new Set(next.map(x =&gt; x.colo));
-  if (colos.size &lt; 2) problems.push(`single colo ${[...colos][0]}`);
+  if (colos.size &lt; 2) problems.push(`只有一个 colo：${[...colos][0]}`);
 
   return problems;
 }</code></pre>
-<p>Check 3 is the one that has saved me. When the probe machine is
-itself behind Cloudflare, every candidate comes back at 1-2ms because
-the probe is talking to the local edge. The numbers look great and are
-completely meaningless. A run where 5,955 addresses all measure 1.9ms is
-not a good run, it is a broken run.</p>
-<p>Check 1 catches the opposite failure: the vantage point went offline
-mid-scan, so you get 40 results instead of 400.</p>
-<h2 id="failure-should-be-loud-and-boring">Failure should be loud and
-boring</h2>
-<p>When validation fails, the right behaviour is to <strong>keep
-yesterday’s list</strong> and mark it stale, not to publish a partial
-one. Users would rather see a list with a timestamp from 26 hours ago
-than a list that is wrong.</p>
-<p>So the publish step writes two things: the list, and a status file
-with the timestamp and a <code>stale</code> flag. If validation failed,
-<code>stale: true</code> and the timestamp does not advance. The page
-renders that flag.</p>
-<p>This also makes monitoring trivial: alert on <code>stale: true</code>
-for more than two consecutive runs, not on “the job failed”, because
-jobs fail for reasons that do not matter.</p>
-<h2 id="the-domain-problem">The domain problem</h2>
-<p>Publishing IPs is easy. Publishing <strong>domains</strong> is where
-it gets interesting, because a domain pointed at Cloudflare is a
-two-edged thing: you get a stable name, but you inherit whatever the
-domain owner does with it.</p>
-<p>A few rules I settled on:</p>
+<p>第 3 条救过我。探针机器自己在 Cloudflare 后面时，每个候选都返回
+1-2ms，因为探针在跟本地边缘说话。数字好看，但完全没有意义。5955
+个地址全是 1.9ms 的那次，不是一次好运行，是一次坏运行。</p>
+<p>第 1 条抓的是相反的失败：观测点在扫描中途掉线了，你拿到 40
+个结果而不是 400 个。</p>
+<h2 id="失败应该吵而且要无聊">失败应该吵，而且要无聊</h2>
+<p>校验失败时，正确的做法是<strong>保留昨天的列表</strong>并把它标记为
+stale，而不是发布一份残缺的。用户更愿意看到一份 26
+小时前带时间戳的列表，而不是一份错的列表。</p>
+<p>所以发布这一步写两个东西：列表本身，以及一个带时间戳和
+<code>stale</code> 标记的状态文件。校验失败就
+<code>stale: true</code>，时间戳不前进。页面把标记渲染出来。</p>
+<p>监控也就变得很简单：对“连续两次运行都
+<code>stale: true</code>”告警，而不是对“任务失败”告警——任务失败的原因很多，大多无关紧要。</p>
+<h2 id="域名的问题">域名的问题</h2>
+<p>发布 IP 很简单。发布<strong>域名</strong>就有意思了，因为指向
+Cloudflare
+的域名是双刃剑：你得到一个稳定的名字，同时也继承了域名主人做的一切。</p>
+<p>我最后定下几条规则：</p>
 <ul>
-<li><strong>Never point your users at a domain you do not control
-without saying so.</strong> If it is someone else’s, name them.</li>
-<li><strong>Check the domain still resolves to Cloudflare.</strong>
-Domains get moved, expired, or repointed. A list that silently includes
-a dead domain is worse than a short list.</li>
-<li><strong>Prefer domains with a long track record.</strong> The
-community lists annotate who maintains each entry, and that annotation
-is the most valuable field in the file.</li>
+<li><strong>不要在不说明的情况下，把用户指向一个你不控制的域名。</strong>
+如果是别人的，就把名字写出来。</li>
+<li><strong>确认域名还在解析到 Cloudflare。</strong>
+域名会被转走、过期、重新指向。一份悄悄包含死域名的列表，比一份短列表更糟。</li>
+<li><strong>优先选有长期记录的域名。</strong>
+社区列表会标注每条的维护者，那个标注是文件里最有价值的字段。</li>
 </ul>
-<h2 id="re-measuring-is-not-optional">Re-measuring is not optional</h2>
-<p>BGP changes. Carrier routing changes. A prefix that was excellent in
-October can be mediocre in December because the operator added a peer or
-lost one.</p>
-<p>Daily is a reasonable cadence for a public list. Hourly is overkill
-for most use cases and makes you look like a scanner. Weekly is too slow
-to catch a routing change.</p>
-<p>Whatever you pick, publish the cadence. “Updated daily at 03:00 UTC”
-is a promise users can plan around. “Updated regularly” is noise.</p>
-<h2 id="what-i-would-tell-someone-starting-this-today">What I would tell
-someone starting this today</h2>
+<h2 id="重测不是可选项">重测不是可选项</h2>
+<p>BGP
+会变。运营商路由会变。十月份很优秀的前缀，十二月份可能就很平庸，因为运营方加了一个
+peer，或者掉了一个。</p>
+<p>对公开列表来说，每天一次是合理的节奏。每小时一次对大多数场景都是过度，还容易显得像扫描器。每周一次又太慢，抓不住路由变化。</p>
+<p>不管选哪个，把节奏写出来。“每天 03:00 UTC
+更新”是用户可以据此安排的承诺。“定期更新”就是噪声。</p>
+<h2 id="如果今天让我从头做">如果今天让我从头做</h2>
 <ul>
-<li>Measure TCP handshake time, not throughput. Handshake is the
-floor.</li>
-<li>Take medians over at least five samples. One sample is noise.</li>
-<li>Run from the networks that will consume the result, or label the
-output honestly as single-carrier.</li>
-<li>Validate before promoting, and keep yesterday’s list on
-failure.</li>
-<li>Never measure from behind Cloudflare. Assert <code>warp=off</code>
-and log the colo.</li>
-<li>Timestamp everything, and make staleness visible.</li>
+<li>测 TCP 握手时间，不是吞吐。握手是地板。</li>
+<li>至少五次采样取中位数，单次采样是噪声。</li>
+<li>从将来消费结果的那张网络跑，否则就老实标注成单运营商。</li>
+<li>发布前校验，失败就保留昨天的。</li>
+<li>绝不在 Cloudflare 后面测。断言 <code>warp=off</code>，记录
+colo。</li>
+<li>所有东西带时间戳，让 staleness 可见。</li>
 </ul>
-<p>The service I run is at <a
-href="https://cf.tangsengai.com/free">cf.tangsengai.com/free</a> if you
-want to see what the output looks like. The code is less interesting
-than the constraints — most of the work was deciding what <em>not</em>
-to publish.</p>
+<p>想看看输出长什么样，我跑的服务在 <a
+href="https://cf.tangsengai.com/free">cf.tangsengai.com/free</a>。代码不如约束有意思——大部分工作是在决定什么<strong>不</strong>发。</p>
 
 </article>
-<footer><a href="https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/">← All notes</a></footer>
+<footer><a href="https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/">← 全部文章</a></footer>
 </main>
 </body>
 </html>

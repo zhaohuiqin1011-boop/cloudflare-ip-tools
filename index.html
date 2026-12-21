@@ -1,18 +1,19 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cloudflare Anycast IP Tools — measuring from Chinese carriers</title>
-<meta name="description" content="Notes and tooling for measuring Cloudflare anycast IP latency and reachability from China Telecom, Unicom and Mobile.">
+<title>Cloudflare Anycast 笔记 — 三网实测与优选域名</title>
+<meta name="description" content="从电信、联通、移动三网实测 Cloudflare anycast 节点延迟与可用性，以及每日 03:00 更新的免费优选域名入口。">
 <style>
 :root{--bg:#fbfaf7;--fg:#1a1a1a;--mut:#6b6b6b;--line:#e2ded5;--acc:#c2410c}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 ui-serif,Georgia,"Songti SC",serif}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.75 ui-serif, Georgia, "Songti SC", "Noto Serif CJK SC", "Source Han Serif SC", serif}
 main{max-width:680px;margin:0 auto;padding:72px 24px 96px}
-h1{font-size:30px;line-height:1.25;margin:0 0 12px;letter-spacing:-.02em}
-.sub{color:var(--mut);font-size:15px;margin:0 0 40px}
-h2{font-size:15px;text-transform:uppercase;letter-spacing:.08em;color:var(--mut);font-weight:600;margin:44px 0 16px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+h1{font-size:30px;line-height:1.25;margin:0 0 12px}
+.sub{color:var(--mut);font-size:15px;margin:0 0 12px}
+.cta{font-size:15px;margin:0 0 40px}
+h2{font-size:15px;letter-spacing:.08em;color:var(--mut);font-weight:600;margin:44px 0 16px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 ul{list-style:none;padding:0;margin:0}
 li{padding:14px 0;border-bottom:1px solid var(--line)}
 li:last-child{border-bottom:0}
@@ -25,24 +26,25 @@ footer{margin-top:56px;padding-top:20px;border-top:1px solid var(--line);color:v
 </head>
 <body>
 <main>
-<h1>Cloudflare Anycast IP Tools</h1>
-<p class="sub">Measuring latency and reachability of Cloudflare's anycast network from China Telecom, Unicom and Mobile — and what actually works when you try.</p>
-<h2>Notes</h2>
+<h1>Cloudflare Anycast 笔记</h1>
+<p class="sub">从电信、联通、移动三网实测 Cloudflare anycast 的延迟与可用性，以及真正踩过的坑。</p>
+<p class="cta">每日 03:00 更新的免费优选域名入口：<a href="https://cf.tangsengai.com/free">cf.tangsengai.com/free</a></p>
+<h2>文章</h2>
 <ul>
   <li>
-    <a class="t" href="posts/2026-12-21-a-daily-refresh-domain-list-with-github-pages-build-pipeline-and-cache.html">A Daily-Refresh Domain List with GitHub Pages: Build Pipeline and Cache Pitfalls</a>
-    <span class="m">2026-12-21 — A 68-second Pages build, ten-minute caches, and a date-only manifest: what actually breaks in a daily-refresh publishing pipeline.</span>
+    <a class="t" href="posts/2026-12-21-a-daily-refresh-domain-list-with-github-pages-build-pipeline-and-cache.html">用 GitHub Pages 托管每日更新的域名列表：构建流程与缓存陷阱</a>
+    <span class="m">2026-12-21 — 68 秒的 Pages 构建、十分钟的缓存、只有日期的清单：每日刷新流水线里真正会坏的地方。</span>
   </li>
   <li>
-    <a class="t" href="posts/2026-12-13-running-a-daily-updated-cloudflare-ip-list-the-operational-side.html">Running a Daily-Updated Cloudflare IP List: The Operational Side</a>
-    <span class="m">2026-12-13 — Scheduling, state machine, and publication discipline for keeping a daily-refreshed Cloudflare IP list alive.</span>
+    <a class="t" href="posts/2026-12-13-running-a-daily-updated-cloudflare-ip-list-the-operational-side.html">每天更新一份 Cloudflare IP 列表：运维这一面</a>
+    <span class="m">2026-12-13 — 每天刷新一份 Cloudflare IP 列表背后的状态机、校验规则与发布纪律。</span>
   </li>
   <li>
-    <a class="t" href="posts/2026-12-13-measuring-cloudflare-anycast-ips-from-three-chinese-carriers-what-actu.html">Measuring Cloudflare Anycast IPs from Three Chinese Carriers: What Actually Works</a>
-    <span class="m">2026-12-13 — Methodology, failure modes, and the measurement script for ranking Cloudflare anycast IPs across China Telecom, Unicom and Mobile.</span>
+    <a class="t" href="posts/2026-12-13-measuring-cloudflare-anycast-ips-from-three-chinese-carriers-what-actu.html">三网实测 Cloudflare Anycast IP：什么方法真的有效</a>
+    <span class="m">2026-12-13 — 方法论、常见误区，以及从电信、联通、移动三网给 Cloudflare anycast IP 排名的实测脚本。</span>
   </li>
 </ul>
-<footer>Source: <a href="https://github.com/zhaohuiqin1011-boop/cloudflare-ip-tools">github.com/zhaohuiqin1011-boop/cloudflare-ip-tools</a></footer>
+<footer>源码：<a href="https://github.com/zhaohuiqin1011-boop/cloudflare-ip-tools">github.com/zhaohuiqin1011-boop/cloudflare-ip-tools</a></footer>
 </main>
 </body>
 </html>

@@ -1,22 +1,22 @@
 [
   {
     "date": "2026-12-21",
-    "title": "A Daily-Refresh Domain List with GitHub Pages: Build Pipeline and Cache Pitfalls",
-    "summary": "A 68-second Pages build, ten-minute caches, and a date-only manifest: what actually breaks in a daily-refresh publishing pipeline.",
+    "title": "用 GitHub Pages 托管每日更新的域名列表：构建流程与缓存陷阱",
+    "summary": "68 秒的 Pages 构建、十分钟的缓存、只有日期的清单：每日刷新流水线里真正会坏的地方。",
     "file": "2026-12-21-a-daily-refresh-domain-list-with-github-pages-build-pipeline-and-cache.html",
     "url": "https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/posts/2026-12-21-a-daily-refresh-domain-list-with-github-pages-build-pipeline-and-cache.html"
   },
   {
     "date": "2026-12-13",
-    "title": "Running a Daily-Updated Cloudflare IP List: The Operational Side",
-    "summary": "Scheduling, state machine, and publication discipline for keeping a daily-refreshed Cloudflare IP list alive.",
+    "title": "每天更新一份 Cloudflare IP 列表：运维这一面",
+    "summary": "每天刷新一份 Cloudflare IP 列表背后的状态机、校验规则与发布纪律。",
     "file": "2026-12-13-running-a-daily-updated-cloudflare-ip-list-the-operational-side.html",
     "url": "https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/posts/2026-12-13-running-a-daily-updated-cloudflare-ip-list-the-operational-side.html"
   },
   {
     "date": "2026-12-13",
-    "title": "Measuring Cloudflare Anycast IPs from Three Chinese Carriers: What Actually Works",
-    "summary": "Methodology, failure modes, and the measurement script for ranking Cloudflare anycast IPs across China Telecom, Unicom and Mobile.",
+    "title": "三网实测 Cloudflare Anycast IP：什么方法真的有效",
+    "summary": "方法论、常见误区，以及从电信、联通、移动三网给 Cloudflare anycast IP 排名的实测脚本。",
     "file": "2026-12-13-measuring-cloudflare-anycast-ips-from-three-chinese-carriers-what-actu.html",
     "url": "https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/posts/2026-12-13-measuring-cloudflare-anycast-ips-from-three-chinese-carriers-what-actu.html"
   }
