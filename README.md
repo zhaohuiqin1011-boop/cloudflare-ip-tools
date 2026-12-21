@@ -173,6 +173,7 @@ A daily-updated list of free **Cloudflare preferred domains / optimized IPs** fo
 ## 相关
 
 - Cloudflare 官方 IP 段：https://www.cloudflare.com/ips/
+- 实测笔记（GitHub Pages）：https://zhaohuiqin1011-boop.github.io/cloudflare-ip-tools/
 - 每日优选入口：https://cf.tangsengai.com/free
 - 实时监测：https://cf.tangsengai.com/
 
